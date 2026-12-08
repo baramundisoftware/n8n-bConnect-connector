@@ -4,9 +4,10 @@
  * Provides utilities for system tests against live bConnect API
  */
 
-import type { IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
+import type { IExecuteFunctions, IHttpRequestOptions, INodeExecutionData } from 'n8n-workflow';
 import { vi } from 'vitest';
 import { httpRequestWithAuthentication } from '../helpers/httpRequestWithAuthentication';
+import { buildRequestHeaders, hasRequestBody } from '../helpers/requestHeaders';
 
 export interface SystemTestConfig {
   baseUrl: string;
@@ -61,24 +62,6 @@ export function createSystemTestContext(
   const axios = require('axios');
   const https = require('https');
 
-  // Create axios instance with proper SSL handling
-  const isApiKey = config.authMethod === 'apiKey';
-  const axiosInstance = axios.create({
-    baseURL: config.baseUrl,
-    ...(isApiKey ? {} : {
-      auth: {
-        username: config.username,
-        password: config.password,
-      },
-    }),
-    headers: {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      ...(isApiKey ? { 'X-Api-Key': config.apiKey } : {}),
-    },
-    httpsAgent: config.ignoreSslIssues ? new https.Agent({ rejectUnauthorized: false }) : undefined,
-  });
-
   return {
     getNodeParameter: (name: string, index: number, defaultValue?: any) => {
       return params[name] !== undefined ? params[name] : defaultValue;
@@ -93,35 +76,24 @@ export function createSystemTestContext(
     }),
     helpers: {
       httpRequestWithAuthentication,
-      httpRequest: async (options: any) => {
-        console.log(`[REAL API CALL] ${options.method || 'GET'} ${config.baseUrl}${options.url}`);
-
-        const requestConfig: any = {
-          method: options.method || 'GET',
-          url: options.url,
-          params: options.qs,
-        };
-
-        // Handle request body
-        if (options.body !== undefined && Object.keys(options.body).length > 0) {
-          requestConfig.data = options.body;
-        }
-
-        // Set Content-Type for PATCH/POST/PUT
-        if (options.method === 'PATCH') {
-          requestConfig.headers = {
-            ...axiosInstance.defaults.headers,
-            'Content-Type': 'application/json-patch+json',
-          };
-        } else if (['POST', 'PUT'].includes(options.method)) {
-          requestConfig.headers = {
-            ...axiosInstance.defaults.headers,
-            'Content-Type': 'application/json',
-          };
-        }
+      // Sends what the node and the credential put in the options (URL, auth, headers, TLS
+      // setting) and nothing of its own, like n8n's httpRequest: see buildRequestHeaders.
+      httpRequest: async (options: IHttpRequestOptions) => {
+        const method = options.method || 'GET';
+        console.log(`[REAL API CALL] ${method} ${options.baseURL}${options.url}`);
 
         try {
-          const response = await axiosInstance.request(requestConfig);
+          const response = await axios.request({
+            method,
+            baseURL: options.baseURL,
+            url: options.url,
+            params: options.qs,
+            headers: buildRequestHeaders(options),
+            ...(hasRequestBody(options) ? { data: options.body } : {}),
+            httpsAgent: options.skipSslCertificateValidation
+              ? new https.Agent({ rejectUnauthorized: false })
+              : undefined,
+          });
           return response.data;
         } catch (error: any) {
           if (error.response) {
