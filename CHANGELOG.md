@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-08
+
 ### Fixed
-- **Update operations failed with HTTP 415 on bMS** (#105): every PATCH request (update an asset, endpoint, logical group, maintenance window, folder, API key, security group or profile, server object, bundle application, threshold, BitLocker secret, local admin account, Windows update settings, variable definition or instance) was sent as `application/json`, but bConnect accepts JSON Patch documents only as `application/json-patch+json` and answers anything else with *415 Unsupported Media Type*. PATCH requests now carry that content type. bConnect-Mock accepts both, which is why the integration tests did not catch it. Thanks to @fabio-r28 for the report and the fix
+- **Update operations failed with HTTP 415 on bMS** (#105): every PATCH request (update an asset, endpoint, logical group, maintenance window, folder, API key, security group or profile, server object, bundle application, threshold, BitLocker secret, local admin account, Windows update settings, variable definition or instance) was sent as `application/json`, but bConnect accepts JSON Patch documents only as `application/json-patch+json` and answers anything else with *415 Unsupported Media Type*. PATCH requests now carry that content type. bConnect-Mock accepts both, which is why the integration tests did not catch it. Checked against a live bMS 2026 R2 (26.2.147.11): `application/json` gets 415, `application/json-patch+json` 200, on variable instances, logical groups and job folders. Thanks to @fabio-r28 for the report and the fix
 - An HTTP 415 now gets its own error message and hints instead of the generic "request is invalid" text
+
+### Changed
+- The live-server test helpers (system and E2E tests) now send exactly the headers the node and the credential set, as n8n does, instead of choosing their own. The system helper had set the PATCH content type itself, which is how #105 passed the tests (#110)
+- CI integration tests run against bConnect-Mock 0.13.0, which answers a PATCH without `application/json-patch+json` with 415, as bMS does (#111)
 
 ## [0.12.0] - 2026-11-03
 
