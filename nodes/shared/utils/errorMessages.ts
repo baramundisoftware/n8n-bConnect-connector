@@ -93,6 +93,17 @@ export function getEnhancedErrorInfo(
 				httpStatus: 409,
 			};
 
+		case 415: // Unsupported Media Type
+			return {
+				message: `Unsupported Media Type${operationContext}: ${originalMessage}`,
+				troubleshooting: [
+					'bConnect did not accept the content type of the request body',
+					'bConnect expects update (PATCH) requests as application/json-patch+json; versions of this node up to 0.12.0 sent application/json, so update the node',
+					'If a proxy or gateway sits in front of bConnect, check that it keeps the Content-Type header',
+				],
+				httpStatus: 415,
+			};
+
 		case 422: // Unprocessable Entity
 			return {
 				message: `Validation Error${operationContext}: ${originalMessage}`,

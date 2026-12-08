@@ -17,6 +17,9 @@ import {
 } from '../utils/errorMessages';
 import { normalizeBaseUrl } from '../utils/validation';
 
+/** Media type of the JSON Patch documents bConnect's PATCH endpoints accept. */
+export const JSON_PATCH_CONTENT_TYPE = 'application/json-patch+json';
+
 const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Safely coerce an unknown caught value to the JsonObject shape required by NodeApiError. */
@@ -121,6 +124,10 @@ export async function apiRequest(
 
   if (Object.keys(body).length === 0) {
     delete options.body;
+  } else if (method === 'PATCH') {
+    // Every bConnect PATCH endpoint takes a JSON Patch document (RFC 6902) as
+    // application/json-patch+json; bMS rejects application/json with 415 (#105).
+    options.headers = { 'Content-Type': JSON_PATCH_CONTENT_TYPE };
   }
 
   let lastError: unknown;

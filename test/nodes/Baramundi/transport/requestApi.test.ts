@@ -6,7 +6,12 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IExecuteFunctions, IHttpRequestOptions } from 'n8n-workflow';
-import { apiRequest, apiRequestAllItems, MAX_PAGE_CAP } from '../../../../nodes/shared/transport/requestApi';
+import {
+  apiRequest,
+  apiRequestAllItems,
+  JSON_PATCH_CONTENT_TYPE,
+  MAX_PAGE_CAP,
+} from '../../../../nodes/shared/transport/requestApi';
 import { httpRequestWithAuthentication } from '../../../helpers/httpRequestWithAuthentication';
 
 /**
@@ -191,6 +196,69 @@ describe('Request API Transport Layer', () => {
         expect(urlLine).not.toMatch(guid);
         expect(urlLine).toMatch(/^URL: https:\/\/bms\.example\.com:444\/bconnect\/\.\.\.\/Endpoints$/);
       }
+    });
+  });
+
+  describe('JSON Patch content type (#105)', () => {
+    const patch = [{ op: 'replace', path: '/value', value: 'x' }];
+    const sentOptions = (ctx: IExecuteFunctions): IHttpRequestOptions =>
+      (ctx.helpers.httpRequest as any).mock.calls[0][0];
+
+    it('sends PATCH bodies as application/json-patch+json', async () => {
+      const ctx = createMockExecuteFunctions({});
+      await apiRequest.call(ctx, 'PATCH', '/variables/v2.0/VariableInstances/1', patch);
+
+      const options = sentOptions(ctx);
+      expect(JSON_PATCH_CONTENT_TYPE).toBe('application/json-patch+json');
+      expect(options.headers).toEqual({ 'Content-Type': 'application/json-patch+json' });
+      // The body is still serialised as JSON
+      expect(options.json).toBe(true);
+      expect(options.body).toEqual(patch);
+    });
+
+    it('keeps the JSON Patch content type next to the API key header', async () => {
+      const ctx = createMockExecuteFunctions({});
+      ctx.getCredentials = vi.fn(async () => ({
+        baseUrl: 'https://bms.example.com:444/bconnect',
+        authMethod: 'apiKey',
+        apiKey: 'test-key-do-not-use',
+      })) as any;
+      await apiRequest.call(ctx, 'PATCH', '/universaldynamicgroups/v2.0/Thresholds/1', patch);
+
+      expect(sentOptions(ctx).headers).toEqual({
+        'Content-Type': 'application/json-patch+json',
+        'X-Api-Key': 'test-key-do-not-use',
+      });
+    });
+
+    it.each(['POST', 'PUT'] as const)('leaves %s bodies as plain JSON', async (method) => {
+      const ctx = createMockExecuteFunctions({});
+      await apiRequest.call(ctx, method, '/jobs/v2.0/JobInstances', { name: 'x' });
+
+      expect(sentOptions(ctx).headers).toBeUndefined();
+      expect(sentOptions(ctx).json).toBe(true);
+    });
+
+    it.each(['GET', 'DELETE'] as const)('sets no content type on %s without a body', async (method) => {
+      const ctx = createMockExecuteFunctions({});
+      await apiRequest.call(ctx, method, '/variables/v2.0/VariableInstances/1');
+
+      expect(sentOptions(ctx).headers).toBeUndefined();
+    });
+
+    it('explains an HTTP 415 instead of a generic error', async () => {
+      const ctx = createMockExecuteFunctions();
+      ctx.helpers.httpRequest = vi.fn(async () => {
+        const error: any = new Error('Request failed with status code 415');
+        error.statusCode = 415;
+        throw error;
+      });
+
+      const err = await apiRequest
+        .call(ctx, 'PATCH', '/variables/v2.0/VariableInstances/1', patch)
+        .catch((e: unknown) => e as Error);
+      expect(err.message).toMatch(/^Unsupported Media Type/);
+      expect(err.message).toContain('application/json-patch+json');
     });
   });
 
