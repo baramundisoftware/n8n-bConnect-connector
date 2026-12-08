@@ -4,6 +4,7 @@
 import { vi } from 'vitest';
 import type { IExecuteFunctions, INodeExecutionData, IDataObject } from 'n8n-workflow';
 import { httpRequestWithAuthentication } from '../helpers/httpRequestWithAuthentication';
+import { buildRequestHeaders, hasRequestBody } from '../helpers/requestHeaders';
 
 export const MOCK_URL = 'http://localhost:8765/bconnect';
 export const MOCK_USER = 'Administrator';
@@ -47,17 +48,9 @@ export function createRealContext(params: Record<string, any> = {}): IExecuteFun
           }
         }
 
-        const headers: Record<string, string> = {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        };
-        if (opts.auth) {
-          const cred = Buffer.from(`${opts.auth.username}:${opts.auth.password}`).toString('base64');
-          headers.Authorization = `Basic ${cred}`;
-        }
-
-        const fetchOpts: RequestInit = { method: opts.method || 'GET', headers };
-        if (opts.body && typeof opts.body === 'object' && Object.keys(opts.body).length > 0) {
+        // Exactly the headers the node and the credential set (PATCH: json-patch+json, #105)
+        const fetchOpts: RequestInit = { method: opts.method || 'GET', headers: buildRequestHeaders(opts) };
+        if (hasRequestBody(opts)) {
           fetchOpts.body = JSON.stringify(opts.body);
         }
 
