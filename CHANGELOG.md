@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Update operations failed with HTTP 415 on bMS** (#105): every PATCH request (update an asset, endpoint, logical group, maintenance window, folder, API key, security group or profile, server object, bundle application, threshold, BitLocker secret, local admin account, Windows update settings, variable definition or instance) was sent as `application/json`, but bConnect accepts JSON Patch documents only as `application/json-patch+json` and answers anything else with *415 Unsupported Media Type*. PATCH requests now carry that content type. bConnect-Mock accepts both, which is why the integration tests did not catch it. Thanks to @fabio-r28 for the report and the fix
+- An HTTP 415 now gets its own error message and hints instead of the generic "request is invalid" text
+
 ## [0.12.0] - 2026-11-03
 
 ### Added
